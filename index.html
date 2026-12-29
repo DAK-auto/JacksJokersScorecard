@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jacks and Jokers Scorecard</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#a3212f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scorecard">
+<style>
+:root{--bg:#f6f4ef;--fg:#1d1b18;--card:#fff;--line:#d8d3c8;--accent:#a3212f;--lead:#fbe9b0}
+@media(prefers-color-scheme:dark){:root{--bg:#171614;--fg:#eeeae2;--card:#23211e;--line:#403c35;--accent:#e06570;--lead:#54461a}}
+:root[data-theme=light]{--bg:#f6f4ef;--fg:#1d1b18;--card:#fff;--line:#d8d3c8;--accent:#a3212f;--lead:#fbe9b0}
+:root[data-theme=dark]{--bg:#171614;--fg:#eeeae2;--card:#23211e;--line:#403c35;--accent:#e06570;--lead:#54461a}
+*{box-sizing:border-box}
+body{margin:0;padding:16px 8px;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif}
+main{max-width:560px;margin:auto}
+h1{font-size:1.35rem;margin:0 0 12px}h1 span{color:var(--accent)}
+table{width:100%;table-layout:fixed;border-collapse:collapse;background:var(--card)}
+th,td{border:1px solid var(--line);padding:4px;text-align:center}
+th:first-child,td:first-child{width:44px}
+input{width:100%;min-width:0;padding:8px 2px;text-align:center;font:inherit;color:inherit;background:transparent;border:0;border-radius:4px}
+input:focus{outline:2px solid var(--accent)}
+thead input{font-weight:700;font-size:.85rem;padding:8px 0}
+th,td{padding:4px 1px}
+th:first-child,td:first-child{width:38px}
+tfoot td{font-weight:700;font-size:1.1rem}
+tfoot td:first-child{font-size:.75rem}
+.lead{background:var(--lead)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button,select{font:inherit;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#status{margin:10px 0 0;min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+<h1><span>J</span>acks and <span>J</span>okers Scorecard</h1>
+<div class="row" style="margin:0 0 12px"><label>Number of players <select id="count"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label></div>
+<div style="overflow-x:auto">
+<table>
+<thead><tr id="names"><th>Rnd</th></tr></thead>
+<tbody id="rounds"></tbody>
+<tfoot><tr id="totals"><td>Total</td></tr></tfoot>
+</table>
+</div>
+<p id="status" aria-live="polite"></p>
+<div class="row">
+<button class="primary" id="add">Add round</button>
+<button id="remove">Remove last round</button>
+<button id="reset">New game</button>
+<span>Lowest score wins</span>
+</div>
+</main>
+<script>
+const KEY='jj-scorecard',MAX=8;
+const DEFAULTS=Array.from({length:MAX},(_,p)=>'Player '+(p+1));
+const blank=()=>Array(MAX).fill('');
+const fresh=()=>({count:4,names:DEFAULTS.slice(),rounds:[blank()]});
+const pad=(a,fill)=>fill.map((f,p)=>a[p]??f);
+let s=fresh();
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.rounds){
+  s={count:v.count||4,names:pad(v.names,DEFAULTS),rounds:v.rounds.map(x=>pad(x,blank()))};
+}}catch(e){}
+const $=id=>document.getElementById(id);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
+function input(value,label,onInput,numeric){
+  const i=document.createElement('input');i.value=value;i.setAttribute('aria-label',label);
+  if(numeric){i.type='number';i.step='1'}else i.maxLength=14;
+  i.oninput=()=>{onInput(i.value);save();totals()};
+  return i;
+}
+function cell(tag,child){const c=document.createElement(tag);c.append(child);return c}
+function render(){
+  $('names').replaceChildren(cell('th','Rnd'),...s.names.slice(0,s.count).map((n,p)=>cell('th',input(n,'Name of player '+(p+1),v=>s.names[p]=v))));
+  $('rounds').replaceChildren(...s.rounds.map((r,k)=>{
+    const tr=document.createElement('tr');
+    tr.append(cell('td',k+3),...r.slice(0,s.count).map((x,p)=>cell('td',input(x,'Round '+(k+3)+', player '+(p+1),v=>s.rounds[k][p]=v,true))));
+    return tr;
+  }));
+  $('count').value=s.count;
+  document.querySelector('table').style.minWidth=38+s.count*52+'px';totals();
+}
+function totals(){
+  const t=s.names.slice(0,s.count).map((_,p)=>p).map(p=>s.rounds.reduce((a,r)=>a+(Number(r[p])||0),0));
+  const any=s.rounds.some(r=>r.slice(0,s.count).some(x=>x!==''));
+  const best=Math.min(...t);
+  $('totals').replaceChildren(cell('td','Total'),...t.map(v=>{const c=cell('td',v);if(any&&v===best)c.className='lead';return c}));
+  const who=s.names.slice(0,s.count).filter((n,p)=>t[p]===best);
+  $('status').textContent=!any?'Enter scores to see who is ahead.':who.length>1?'Tied for the lead: '+who.join(', '):who[0]+' is in the lead.';
+}
+$('add').onclick=()=>{s.rounds.push(blank());save();render();$('rounds').lastChild.querySelector('input').focus()};
+$('remove').onclick=()=>{
+  const last=s.rounds[s.rounds.length-1];
+  if(last.some(x=>x!=='')&&!armed($('remove'),'Tap again to remove'))return;
+  s.rounds.pop();if(!s.rounds.length)s.rounds=[blank()];save();render();
+};
+$('reset').onclick=()=>{
+  if(!armed($('reset'),'Tap again to clear'))return;
+  s.rounds=[blank()];save();render();
+};
+function armed(b,msg){
+  if(b.dataset.label){b.textContent=b.dataset.label;delete b.dataset.label;return true}
+  b.dataset.label=b.textContent;b.textContent=msg;
+  setTimeout(()=>{if(b.dataset.label){b.textContent=b.dataset.label;delete b.dataset.label}},3000);
+  return false;
+}
+$('count').onchange=e=>{s.count=Number(e.target.value);save();render()};
+render();
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
